@@ -165,6 +165,10 @@
       @keyframes flash { 0% { opacity: 0.92; } 100% { opacity: 0; } }
 
       /* @component overlay: setup and winner screens */
+      :root { --tap: 56px; }
+      .x-overlay input { -webkit-user-select: text; user-select: text; }
+      .x-overlay button, .x-overlay input { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+      .x-overlay button:active { transform: scale(0.97); filter: brightness(1.15); }
       .x-overlay {
         position: fixed; inset: 0; z-index: 50;
         display: grid; place-items: center;
@@ -208,15 +212,15 @@
       .x-field--p2 input { border-color: color-mix(in srgb, var(--x-p2) 55%, #2a3140); }
       .x-seg { display: flex; gap: 8px; }
       .x-seg button {
-        flex: 1; min-height: var(--tap);
+        flex: 1; min-height: 64px;
         border-radius: var(--r-s);
         border: 1px solid #2a3140;
         background: #080b11; color: var(--text-secondary);
-        font: var(--weight-medium) 15px/1 var(--sans);
+        font: var(--weight-bold) 18px/1.1 var(--sans);
       }
       .x-seg button[aria-pressed="true"] { background: var(--x-ink); color: #07090e; border-color: var(--x-ink); }
       .x-go {
-        min-height: 54px;
+        min-height: 68px; width: 100%;
         border: 0; border-radius: var(--r-pill);
         background-color: var(--x-p1);
         background-image: linear-gradient(90deg, var(--x-p1), var(--x-p2));
@@ -654,22 +658,44 @@
         document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
         document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 
-        el("seg").addEventListener("click", function (e) {
-          var b = e.target.closest("button[data-best]");
+        /* Reliable one-tap buttons on iPhone: act on pointerup (finger lifts on the
+           button), dismiss the keyboard first, and ignore the duplicate click. */
+        function onTap(node, fn) {
+          var downOn = null, last = 0;
+          function fire(e, target) {
+            var now = Date.now();
+            if (now - last < 400) return;
+            last = now;
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+            fn(e, target);
+          }
+          node.addEventListener("pointerdown", function (e) { downOn = e.target; });
+          node.addEventListener("pointerup", function (e) {
+            if (!downOn) return;
+            var t = downOn; downOn = null;
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            fire(e, t);
+          });
+          node.addEventListener("pointercancel", function () { downOn = null; });
+          node.addEventListener("click", function (e) { fire(e, e.target); });
+        }
+
+        onTap(el("seg"), function (e, target) {
+          var b = target && target.closest ? target.closest("button[data-best]") : null;
           if (!b) return;
-          [].forEach.call(this.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+          [].forEach.call(el("seg").querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
           app.best = Number(b.dataset.best);
         });
 
-        el("start").addEventListener("click", function () {
+        onTap(el("start"), function () {
           unlockAudio();
           app.names[0] = (el("in1").value || "Player 1").trim().slice(0, 14) || "Player 1";
           app.names[1] = (el("in2").value || "Player 2").trim().slice(0, 14) || "Player 2";
           startMatch(true);
         });
 
-        el("rematch").addEventListener("click", function () { unlockAudio(); startMatch(true); });
-        el("newPlayers").addEventListener("click", function () {
+        onTap(el("rematch"), function () { unlockAudio(); startMatch(true); });
+        onTap(el("newPlayers"), function () {
           clearTimers();
           app.phase = "idle";
           el("winner").hidden = true;
