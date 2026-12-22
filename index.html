@@ -340,6 +340,30 @@
         }
         function later(fn, ms) { app.timers.push(setTimeout(fn, ms)); }
 
+        /* 6-second pause between rounds so players can reset */
+        var BREAK_SECONDS = 6;
+        function breather(msg) {
+          var left = BREAK_SECONDS;
+          function tick() {
+            if (left <= 0) { newRound(); return; }
+            status(msg + " · next round in " + left);
+            left -= 1;
+            later(tick, 1000);
+          }
+          tick();
+        }
+
+        /* Spoken "Ready" / "Set" from the starter, where the phone supports it */
+        function say(word) {
+          try {
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            var u = new SpeechSynthesisUtterance(word);
+            u.lang = "en-US"; u.rate = 0.9; u.pitch = 0.9; u.volume = 1;
+            window.speechSynthesis.speak(u);
+          } catch (e) {}
+        }
+
         function status(text, mode) {
           statuses.forEach(function (s) {
             s.textContent = text;
@@ -367,6 +391,7 @@
         /* Web Audio: unlocked on the Start tap for iOS */
         function unlockAudio() {
           var AC = window.AudioContext || window.webkitAudioContext;
+          try { if (window.speechSynthesis) { var w = new SpeechSynthesisUtterance(" "); w.volume = 0; window.speechSynthesis.speak(w); } } catch (e) {}
           if (!AC) return;
           if (!app.audio) app.audio = new AC();
           if (app.audio.state === "suspended") app.audio.resume();
@@ -422,13 +447,16 @@
             verdictEls[i].textContent = "Hold";
           }
           status("Ready…");
+          say("Ready");
           later(function () {
             app.phase = "set";
             status("Set…");
+            say("Set");
             ref.classList.add("is-set");
             halves.forEach(function (h, i) { setHalf(i, "is-armed"); });
-            later(fire, 1500 + Math.random() * 3500);
-          }, 900);
+            /* Hold on Set, then pull the trigger at a random moment */
+            later(fire, 2000 + Math.random() * 3000);
+          }, 1800);
         }
 
         function fire() {
@@ -489,8 +517,7 @@
             setHalf(i, winner === -1 ? null : (i === winner ? "is-win" : "is-lose"));
           }
           if (winner === -1) {
-            status("Nobody drew — replay");
-            later(newRound, 1800);
+            breather("Nobody drew — replay");
             return;
           }
           status(app.names[winner] + " wins it · " + app.taps[winner] + " ms");
@@ -501,12 +528,7 @@
           app.wins[i] += 1;
           drawPips();
           if (app.wins[i] >= app.need) { later(function () { finish(i); }, 1100); return; }
-          status(statuses[0].textContent + " · tap for next");
-          later(newRound, 2000);
-          later(function () {
-            app.next = function () { newRound(); };
-            document.addEventListener("pointerdown", app.next);
-          }, 700);
+          breather(statuses[0].textContent);
         }
 
         function stats(i) {
