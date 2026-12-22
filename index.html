@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Quick Draw</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Quick Draw" />
+    <meta name="theme-color" content="#0b0d14" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap"
+    />
+    <link rel="stylesheet" href="hark.css" />
+    <style>
+      :root, :root[data-theme="light"] {
+        color-scheme: dark;
+        --x-p1: #18b0ff;
+        --x-p2: #ff4d6a;
+        --x-bg: #07090e;
+        --x-ink: #f3f6fb;
+      }
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: var(--x-bg);
+        color: var(--x-ink);
+        font-family: var(--sans);
+        touch-action: manipulation;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .x-app {
+        position: fixed;
+        inset: 0;
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: 1fr 74px 1fr;
+        background: radial-gradient(120% 60% at 50% 50%, #121826 0%, var(--x-bg) 70%);
+      }
+
+      /* @component half: each player's tap zone */
+      .x-half {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border: 0;
+        margin: 8px;
+        padding: 0;
+        border-radius: var(--r-l);
+        color: var(--x-ink);
+        font-family: var(--sans);
+        overflow: hidden;
+        transition: background var(--dur-quick) var(--ease-out), box-shadow var(--dur-quick) var(--ease-out);
+        background: color-mix(in srgb, var(--c) 12%, transparent);
+        box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 45%, transparent);
+      }
+      .x-half--top { --c: var(--x-p1); transform: rotate(180deg); }
+      .x-half--bot { --c: var(--x-p2); }
+      .x-half.is-armed { background: color-mix(in srgb, var(--c) 26%, transparent); }
+      .x-half.is-win { background: color-mix(in srgb, var(--c) 42%, transparent); box-shadow: inset 0 0 0 2.5px var(--c); }
+      .x-half.is-lose { background: #15181f; box-shadow: inset 0 0 0 1.5px #2a2f3a; }
+      .x-name {
+        font: var(--weight-medium) 15px/1 var(--sans);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--c);
+      }
+      .x-time {
+        font: var(--weight-bold) clamp(44px, 13vh, 86px)/1 "Geist Mono", ui-monospace, monospace;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .x-verdict {
+        font: var(--weight-medium) 14px/1 var(--sans);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        min-height: 14px;
+      }
+      .x-pips { display: flex; gap: 7px; margin-top: 4px; }
+      .x-pip {
+        width: 11px; height: 11px; border-radius: 50%;
+        box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, transparent);
+      }
+      .x-pip.is-on { background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); }
+
+      /* @component strip: the starter and the mirrored status */
+      .x-strip {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 10px;
+        padding: 0 10px;
+        border-top: 1px solid #20242e;
+        border-bottom: 1px solid #20242e;
+        background: #0b0e15;
+      }
+      .x-status {
+        font: var(--weight-bold) clamp(15px, 4.4vw, 22px)/1 var(--sans);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        text-align: center;
+        color: var(--x-ink);
+      }
+      .x-status--flip { transform: rotate(180deg); }
+      .x-status.is-go { color: #27e07c; text-shadow: 0 0 22px rgba(39, 224, 124, 0.55); }
+      .x-status.is-foul { color: var(--x-p2); }
+      .x-ref { width: 64px; height: 56px; display: block; }
+      .x-ref .arm { transform-origin: 32px 26px; transition: transform 320ms var(--ease-out); }
+      .x-ref.is-set .arm { transform: rotate(-42deg); }
+      .x-smoke { opacity: 0; }
+      .x-ref.is-bang .x-smoke { animation: puff 620ms var(--ease-out) forwards; }
+      @keyframes puff {
+        0% { opacity: 0.9; transform: translate(0, 0) scale(0.4); }
+        100% { opacity: 0; transform: translate(10px, -10px) scale(1.7); }
+      }
+
+      .x-flash {
+        position: fixed; inset: 0; background: #fff; opacity: 0;
+        pointer-events: none; z-index: 40;
+      }
+      .x-flash.is-on { animation: flash 280ms var(--ease-out); }
+      @keyframes flash { 0% { opacity: 0.92; } 100% { opacity: 0; } }
+
+      /* @component overlay: setup and winner screens */
+      .x-overlay {
+        position: fixed; inset: 0; z-index: 50;
+        display: grid; place-items: center;
+        padding: 20px;
+        background: rgba(7, 9, 14, 0.94);
+        overflow: auto;
+      }
+      .x-overlay[hidden] { display: none; }
+      .x-panel {
+        width: min(420px, 100%);
+        display: flex; flex-direction: column; gap: 14px;
+        padding: 22px;
+        border-radius: var(--r-l);
+        background: #11151e;
+        box-shadow: inset 0 0 0 1px #242a36;
+      }
+      .x-logo {
+        font: var(--weight-bold) clamp(30px, 9vw, 42px)/1 var(--sans);
+        letter-spacing: -0.02em;
+        margin: 0;
+        color: var(--x-p1);
+      }
+      .x-logo span { color: var(--x-p2); }
+      .x-tag { margin: -8px 0 2px; font: var(--type-small); color: var(--text-secondary); }
+      .x-field { display: flex; flex-direction: column; gap: 6px; }
+      .x-field > span {
+        font: var(--weight-medium) 12px/1 var(--sans);
+        letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-secondary);
+      }
+      .x-field input {
+        min-height: var(--tap);
+        padding: 0 14px;
+        border-radius: var(--r-s);
+        border: 1px solid #2a3140;
+        background: #080b11;
+        color: var(--x-ink);
+        font: var(--weight-medium) 17px/1 var(--sans);
+      }
+      .x-field input:focus-visible { outline: 2px solid var(--c, var(--x-p1)); outline-offset: 2px; }
+      .x-field--p1 input { border-color: color-mix(in srgb, var(--x-p1) 55%, #2a3140); }
+      .x-field--p2 input { border-color: color-mix(in srgb, var(--x-p2) 55%, #2a3140); }
+      .x-seg { display: flex; gap: 8px; }
+      .x-seg button {
+        flex: 1; min-height: var(--tap);
+        border-radius: var(--r-s);
+        border: 1px solid #2a3140;
+        background: #080b11; color: var(--text-secondary);
+        font: var(--weight-medium) 15px/1 var(--sans);
+      }
+      .x-seg button[aria-pressed="true"] { background: var(--x-ink); color: #07090e; border-color: var(--x-ink); }
+      .x-go {
+        min-height: 54px;
+        border: 0; border-radius: var(--r-pill);
+        background-color: var(--x-p1);
+        background-image: linear-gradient(90deg, var(--x-p1), var(--x-p2));
+        color: #07090e;
+        font: var(--weight-bold) 18px/1 var(--sans);
+        letter-spacing: 0.08em; text-transform: uppercase;
+      }
+      .x-ghost {
+        min-height: var(--tap);
+        border-radius: var(--r-pill);
+        border: 1px solid #2f3645;
+        background: transparent; color: var(--x-ink);
+        font: var(--weight-medium) 15px/1 var(--sans);
+      }
+      .x-row { display: flex; gap: 10px; }
+      .x-row > * { flex: 1; }
+      .x-win-name { margin: 0; font: var(--weight-bold) clamp(26px, 8vw, 36px)/1.05 var(--sans); }
+      .x-score { font: var(--weight-bold) 44px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.02em; }
+      .x-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .x-stat {
+        padding: 12px; border-radius: var(--r-s); background: #0a0e15;
+        box-shadow: inset 0 0 0 1px #222936;
+      }
+      .x-stat h3 { margin: 0 0 6px; font: var(--weight-medium) 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; }
+      .x-stat p { margin: 0; font: var(--weight-regular) 13px/1.5 "Geist Mono", ui-monospace, monospace; color: var(--text-secondary); }
+      .x-note { margin: 0; font: var(--type-caption); color: var(--text-secondary); }
+      .x-conf { position: fixed; inset: 0; pointer-events: none; z-index: 49; overflow: hidden; }
+      .x-conf i {
+        position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px;
+        animation: fall linear forwards;
+      }
+      @keyframes fall {
+        to { transform: translateY(110vh) rotate(720deg); opacity: 0.9; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .x-conf, .x-flash { display: none; }
+        .x-ref .arm { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="x-app">
+      <button class="x-half x-half--top" id="half1" type="button" aria-label="Player 1 tap zone">
+        <span class="x-name" id="name1">Player 1</span>
+        <span class="x-time" id="time1">0</span>
+        <span class="x-verdict" id="verdict1">Ready</span>
+        <span class="x-pips" id="pips1"></span>
+      </button>
+
+      <div class="x-strip">
+        <p class="x-status x-status--flip" id="statusTop">Quick Draw</p>
+        <svg class="x-ref" id="ref" viewBox="0 0 64 56" aria-hidden="true">
+          <ellipse cx="32" cy="52" rx="16" ry="3" fill="#161b25" />
+          <path d="M22 50V34a10 10 0 0 1 20 0v16z" fill="#2b3342" />
+          <path d="M22 40h20v4H22z" fill="#3b445a" />
+          <circle cx="32" cy="18" r="9" fill="#e8c9a6" />
+          <path d="M22 16a10 10 0 0 1 20 0z" fill="#d93b4e" />
+          <rect x="21" y="14" width="22" height="3" rx="1.5" fill="#b02c3d" />
+          <g class="arm">
+            <rect x="30" y="22" width="18" height="6" rx="3" fill="#e8c9a6" />
+            <g transform="translate(46 19)">
+              <rect x="0" y="2" width="12" height="4" rx="1" fill="#cfd6e4" />
+              <rect x="1" y="5" width="5" height="7" rx="1.5" fill="#8b93a6" />
+            </g>
+          </g>
+          <g class="x-smoke" transform="translate(58 20)">
+            <circle cx="0" cy="0" r="4" fill="#ffffff" opacity="0.8" />
+            <circle cx="4" cy="-3" r="3" fill="#ffffff" opacity="0.6" />
+          </g>
+        </svg>
+        <p class="x-status" id="statusBot">Quick Draw</p>
+      </div>
+
+      <button class="x-half x-half--bot" id="half2" type="button" aria-label="Player 2 tap zone">
+        <span class="x-name" id="name2">Player 2</span>
+        <span class="x-time" id="time2">0</span>
+        <span class="x-verdict" id="verdict2">Ready</span>
+        <span class="x-pips" id="pips2"></span>
+      </button>
+    </div>
+
+    <div class="x-flash" id="flash" aria-hidden="true"></div>
+    <div class="x-conf" id="confetti" aria-hidden="true"></div>
+
+    <div class="x-overlay" id="setup">
+      <div class="x-panel">
+        <h1 class="x-logo">Quick <span>Draw</span></h1>
+        <p class="x-tag">Phone flat on the table, one player each side. Tap your half the instant the pistol fires.</p>
+        <label class="x-field x-field--p1"><span>Player 1 · top</span><input id="in1" type="text" value="Player 1" maxlength="14" autocomplete="off" /></label>
+        <label class="x-field x-field--p2"><span>Player 2 · bottom</span><input id="in2" type="text" value="Player 2" maxlength="14" autocomplete="off" /></label>
+        <div class="x-field">
+          <span>Match length</span>
+          <div class="x-seg" id="seg">
+            <button type="button" data-best="3" aria-pressed="false">Best of 3</button>
+            <button type="button" data-best="5" aria-pressed="false">Best of 5</button>
+            <button type="button" data-best="7" aria-pressed="true">Best of 7</button>
+          </div>
+        </div>
+        <button class="x-go" id="start" type="button">Start match</button>
+        <p class="x-note">Tapping before the bang hands the round to your opponent.</p>
+      </div>
+    </div>
+
+    <div class="x-overlay" id="winner" hidden>
+      <div class="x-panel">
+        <p class="x-tag" id="winEyebrow">Match over</p>
+        <h2 class="x-win-name" id="winName">Winner</h2>
+        <p class="x-score" id="winScore">4 – 0</p>
+        <div class="x-stats">
+          <div class="x-stat"><h3 id="s1name">Player 1</h3><p id="s1">Best — · Avg —</p></div>
+          <div class="x-stat"><h3 id="s2name">Player 2</h3><p id="s2">Best — · Avg —</p></div>
+        </div>
+        <div class="x-row">
+          <button class="x-go" id="rematch" type="button">Rematch</button>
+          <button class="x-ghost" id="newPlayers" type="button">New players</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="hark.js"></script>
+    <script>
+      (function () {
+        var el = function (id) { return document.getElementById(id); };
+        var app = {
+          names: ["Player 1", "Player 2"],
+          best: 7,
+          need: 4,
+          wins: [0, 0],
+          times: [[], []],
+          phase: "idle", // idle | ready | set | go | over
+          goAt: 0,
+          taps: [null, null],
+          timers: [],
+          audio: null
+        };
+
+        var halves = [el("half1"), el("half2")];
+        var timeEls = [el("time1"), el("time2")];
+        var verdictEls = [el("verdict1"), el("verdict2")];
+        var nameEls = [el("name1"), el("name2")];
+        var pipEls = [el("pips1"), el("pips2")];
+        var statuses = [el("statusTop"), el("statusBot")];
+        var ref = el("ref");
+
+        function clearTimers() {
+          app.timers.forEach(clearTimeout);
+          app.timers = [];
+          if (app.next) { document.removeEventListener("pointerdown", app.next); app.next = null; }
+        }
+        function later(fn, ms) { app.timers.push(setTimeout(fn, ms)); }
+
+        function status(text, mode) {
+          statuses.forEach(function (s) {
+            s.textContent = text;
+            s.classList.toggle("is-go", mode === "go");
+            s.classList.toggle("is-foul", mode === "foul");
+          });
+        }
+
+        function drawPips() {
+          for (var i = 0; i < 2; i++) {
+            pipEls[i].innerHTML = "";
+            for (var j = 0; j < app.need; j++) {
+              var p = document.createElement("span");
+              p.className = "x-pip" + (j < app.wins[i] ? " is-on" : "");
+              pipEls[i].appendChild(p);
+            }
+          }
+        }
+
+        function setHalf(i, cls) {
+          halves[i].classList.remove("is-armed", "is-win", "is-lose");
+          if (cls) halves[i].classList.add(cls);
+        }
+
+        /* Web Audio: unlocked on the Start tap for iOS */
+        function unlockAudio() {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!app.audio) app.audio = new AC();
+          if (app.audio.state === "suspended") app.audio.resume();
+          var s = app.audio.createBufferSource();
+          s.buffer = app.audio.createBuffer(1, 1, 22050);
+          s.connect(app.audio.destination);
+          s.start(0);
+        }
+
+        function bangSound() {
+          var ctx = app.audio;
+          if (!ctx) return;
+          var now = ctx.currentTime;
+          var len = Math.floor(ctx.sampleRate * 0.25);
+          var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+          var noise = ctx.createBufferSource();
+          noise.buffer = buf;
+          var hp = ctx.createBiquadFilter();
+          hp.type = "lowpass";
+          hp.frequency.setValueAtTime(5200, now);
+          hp.frequency.exponentialRampToValueAtTime(400, now + 0.22);
+          var g = ctx.createGain();
+          g.gain.setValueAtTime(0.9, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          noise.connect(hp).connect(g).connect(ctx.destination);
+          noise.start(now);
+          var thump = ctx.createOscillator();
+          var tg = ctx.createGain();
+          thump.frequency.setValueAtTime(140, now);
+          thump.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+          tg.gain.setValueAtTime(0.6, now);
+          tg.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          thump.connect(tg).connect(ctx.destination);
+          thump.start(now);
+          thump.stop(now + 0.22);
+        }
+
+        function buzz(pattern) {
+          if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+        }
+
+        /* Round flow */
+        function newRound() {
+          clearTimers();
+          app.taps = [null, null];
+          app.phase = "ready";
+          ref.classList.remove("is-set", "is-bang");
+          for (var i = 0; i < 2; i++) {
+            setHalf(i, null);
+            timeEls[i].textContent = "—";
+            verdictEls[i].textContent = "Hold";
+          }
+          status("Ready…");
+          later(function () {
+            app.phase = "set";
+            status("Set…");
+            ref.classList.add("is-set");
+            halves.forEach(function (h, i) { setHalf(i, "is-armed"); });
+            later(fire, 1500 + Math.random() * 3500);
+          }, 900);
+        }
+
+        function fire() {
+          app.phase = "go";
+          app.goAt = performance.now();
+          status("GO!", "go");
+          ref.classList.add("is-bang");
+          var f = el("flash");
+          f.classList.remove("is-on");
+          void f.offsetWidth;
+          f.classList.add("is-on");
+          bangSound();
+          buzz(40);
+          verdictEls.forEach(function (v) { v.textContent = "Draw!"; });
+          later(function () { if (app.phase === "go") settle(); }, 1500);
+        }
+
+        function tap(i) {
+          if (app.phase === "idle") {
+            verdictEls[i].textContent = "Tap Start first";
+            status("Set up the match");
+            el("setup").hidden = false;
+            return;
+          }
+          if (app.phase === "ready" || app.phase === "set") return falseStart(i);
+          if (app.phase !== "go") return;
+          if (app.taps[i] != null) return;
+          app.taps[i] = Math.round(performance.now() - app.goAt);
+          timeEls[i].textContent = app.taps[i];
+          app.times[i].push(app.taps[i]);
+          if (app.taps[1 - i] != null) settle();
+          else later(settle, 900);
+        }
+
+        function falseStart(i) {
+          clearTimers();
+          app.phase = "between";
+          var other = 1 - i;
+          timeEls[i].textContent = "✕";
+          verdictEls[i].textContent = "Too early!";
+          setHalf(i, "is-lose");
+          timeEls[other].textContent = "+1";
+          verdictEls[other].textContent = "Point";
+          setHalf(other, "is-win");
+          status("False start — " + app.names[i], "foul");
+          buzz([25, 60, 25]);
+          award(other);
+        }
+
+        function settle() {
+          clearTimers();
+          app.phase = "between";
+          var a = app.taps[0], b = app.taps[1];
+          var winner = a == null ? (b == null ? -1 : 1) : (b == null ? 0 : (a <= b ? 0 : 1));
+          for (var i = 0; i < 2; i++) {
+            timeEls[i].textContent = app.taps[i] == null ? "—" : app.taps[i];
+            verdictEls[i].textContent = app.taps[i] == null ? "No draw" : (i === winner ? "ms – Win" : "ms");
+            setHalf(i, winner === -1 ? null : (i === winner ? "is-win" : "is-lose"));
+          }
+          if (winner === -1) {
+            status("Nobody drew — replay");
+            later(newRound, 1800);
+            return;
+          }
+          status(app.names[winner] + " wins it · " + app.taps[winner] + " ms");
+          award(winner);
+        }
+
+        function award(i) {
+          app.wins[i] += 1;
+          drawPips();
+          if (app.wins[i] >= app.need) { later(function () { finish(i); }, 1100); return; }
+          status(statuses[0].textContent + " · tap for next");
+          later(newRound, 2000);
+          later(function () {
+            app.next = function () { newRound(); };
+            document.addEventListener("pointerdown", app.next);
+          }, 700);
+        }
+
+        function stats(i) {
+          var t = app.times[i];
+          if (!t.length) return "Best — · Avg —";
+          var best = Math.min.apply(null, t);
+          var avg = Math.round(t.reduce(function (s, v) { return s + v; }, 0) / t.length);
+          return "Best " + best + " ms · Avg " + avg + " ms";
+        }
+
+        function confetti() {
+          var box = el("confetti");
+          box.innerHTML = "";
+          var colors = ["#18b0ff", "#ff4d6a", "#ffd166", "#27e07c", "#ffffff"];
+          for (var i = 0; i < 70; i++) {
+            var c = document.createElement("i");
+            c.style.left = Math.random() * 100 + "vw";
+            c.style.background = colors[i % colors.length];
+            c.style.animationDuration = 1.6 + Math.random() * 1.8 + "s";
+            c.style.animationDelay = Math.random() * 0.6 + "s";
+            box.appendChild(c);
+          }
+          setTimeout(function () { box.innerHTML = ""; }, 4200);
+        }
+
+        function finish(i) {
+          app.phase = "over";
+          clearTimers();
+          status(app.names[i] + " takes the match");
+          el("winEyebrow").textContent = "Best of " + app.best + " · match over";
+          el("winName").textContent = app.names[i] + " wins";
+          el("winScore").textContent = app.wins[0] + " – " + app.wins[1];
+          el("s1name").textContent = app.names[0];
+          el("s2name").textContent = app.names[1];
+          el("s1").textContent = stats(0);
+          el("s2").textContent = stats(1);
+          el("winner").hidden = false;
+          confetti();
+          buzz([40, 80, 40, 80, 120]);
+        }
+
+        function startMatch(resetTimes) {
+          app.wins = [0, 0];
+          if (resetTimes) app.times = [[], []];
+          app.need = Math.ceil((app.best + 1) / 2);
+          nameEls[0].textContent = app.names[0];
+          nameEls[1].textContent = app.names[1];
+          drawPips();
+          el("winner").hidden = true;
+          el("setup").hidden = true;
+          newRound();
+        }
+
+        /* Taps: pointerdown for instant response, multi-touch kept */
+        halves.forEach(function (h, i) {
+          h.addEventListener("pointerdown", function (e) { e.preventDefault(); tap(i); });
+          h.addEventListener("click", function () { if (app.phase === "idle") tap(i); });
+          h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(i); } });
+          h.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+        });
+        document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+        document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+        el("seg").addEventListener("click", function (e) {
+          var b = e.target.closest("button[data-best]");
+          if (!b) return;
+          [].forEach.call(this.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+          app.best = Number(b.dataset.best);
+        });
+
+        el("start").addEventListener("click", function () {
+          unlockAudio();
+          app.names[0] = (el("in1").value || "Player 1").trim().slice(0, 14) || "Player 1";
+          app.names[1] = (el("in2").value || "Player 2").trim().slice(0, 14) || "Player 2";
+          startMatch(true);
+        });
+
+        el("rematch").addEventListener("click", function () { unlockAudio(); startMatch(true); });
+        el("newPlayers").addEventListener("click", function () {
+          clearTimers();
+          app.phase = "idle";
+          el("winner").hidden = true;
+          el("setup").hidden = false;
+          el("in1").value = app.names[0];
+          el("in2").value = app.names[1];
+          status("Quick Draw");
+        });
+
+        drawPips();
+      })();
+    </script>
+  </body>
+</html>
